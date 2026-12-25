@@ -190,8 +190,8 @@ def test_the_holiday_has_the_chosen_look(program, page):
     assert boxes[1]["y"] == boxes[0]["y"] < boxes[2]["y"]  # they wrap
     assert min(box["width"] for box in boxes) >= 300
 
-    # Two tiles of less than 300px would fit side by side here.
-    page.set_viewport_size({"width": 640, "height": 900})
+    # One pixel short of two 300px tiles side by side: a lower minimum fits two.
+    page.set_viewport_size({"width": 663, "height": 900})
     boxes = [tile.bounding_box() for tile in tiles(page).all()]
     assert min(box["width"] for box in boxes) >= 300
 
