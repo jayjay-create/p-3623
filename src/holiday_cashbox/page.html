@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Urlaubskasse</title>
+<link rel="icon" href="data:,">
+<style>
+  body {
+    margin: 0;
+    background: #e9f7ff;
+    color: #12344d;
+    font: 19px/1.4 ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui;
+    overflow-wrap: anywhere;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 40px; }
+  [hidden] { display: none !important; }
+
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tiles li { display: flex; flex-direction: column; padding: 28px; border-radius: 34px; }
+  .tiles li:nth-child(1) { background: #ffd6e0; }
+  .tiles li:nth-child(2) { background: #cdeccb; }
+  .tiles li:nth-child(3) { background: #ffe3b3; }
+  .tiles li:nth-child(4) { background: #d9d4ff; }
+  .tiles li:nth-child(5) { background: #bfe8f2; }
+  .tiles li:nth-child(6) { background: #fff0a8; }
+  .name { font-size: 22px; }
+  .amount { font-size: 52px; font-weight: 800; }
+
+  form { max-width: 480px; padding: 28px; border-radius: 34px; background: #ffffff; }
+  label { display: block; margin-bottom: 14px; }
+  input {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    border: 2px solid #bfe8f2;
+    border-radius: 20px;
+    color: inherit;
+    font: inherit;
+  }
+  button {
+    padding: 14px 28px;
+    border: 0;
+    border-radius: 999px;
+    background: #ff5a5f;
+    color: #ffffff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  [role="alert"] { padding: 14px 20px; border-radius: 20px; background: #ffd6e0; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p id="problem" role="alert" hidden></p>
+  <ul id="tiles" class="tiles" hidden></ul>
+  <form id="new-holiday" autocomplete="off" hidden>
+    <label>Name des Urlaubs <input id="holiday-name"></label>
+    <label>Person 1 <input class="person"></label>
+    <label>Person 2 <input class="person"></label>
+    <label>Person 3 <input class="person"></label>
+    <label>Person 4 <input class="person"></label>
+    <label>Person 5 <input class="person"></label>
+    <label>Person 6 <input class="person"></label>
+    <button>Urlaub anlegen</button>
+  </form>
+</main>
+<script>
+  const ENDED = "Das Programm ist beendet. Bitte neu doppelklicken.";
+  const title = document.getElementById("title");
+  const problem = document.getElementById("problem");
+  const tiles = document.getElementById("tiles");
+  const form = document.getElementById("new-holiday");
+
+  // Text from the user only ever goes in through textContent.
+  function element(tag, className, text) {
+    const made = document.createElement(tag);
+    made.className = className;
+    made.textContent = text;
+    return made;
+  }
+
+  function say(message) {
+    problem.textContent = message;
+    problem.hidden = !message;
+    // The button that caused it may be far below.
+    if (message) problem.scrollIntoView({block: "nearest"});
+  }
+
+  function draw(state) {
+    const current = state.holidays.at(-1);  // the newest one
+    title.textContent = current ? current.name : "Neuer Urlaub";
+    form.hidden = Boolean(current);
+    tiles.hidden = !current;
+    tiles.replaceChildren(...(current?.balances ?? []).map(balance => {
+      const tile = document.createElement("li");
+      tile.append(
+        element("span", "name", balance.name),
+        element("span", "amount", balance.amount),
+        element("span", "words", balance.text),
+      );
+      return tile;
+    }));
+  }
+
+  // Reads the state, or sends a command and reads the state after it.
+  async function ask(command) {
+    let answer, body;
+    try {
+      answer = await fetch("api", command && {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(command),
+      });
+      body = await answer.json();
+    } catch {
+      say(ENDED);
+      return;
+    }
+    if (!answer.ok) {
+      say(body.error);
+      return;
+    }
+    say("");
+    draw(body);
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    await ask({
+      do: "start",
+      name: document.getElementById("holiday-name").value,
+      people: Array.from(form.querySelectorAll(".person"), input => input.value),
+    });
+    button.disabled = false;
+  });
+
+  ask();
+</script>
+</body>
+</html>
