@@ -48,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
     do_DELETE = do_HEAD = do_OPTIONS = do_PATCH = do_PUT
 
     def _read_body(self) -> bytes | None:
-        """The body, or None where it is too large or has no length."""
+        """The body, or None where it is too large or its length is unreadable."""
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:

@@ -77,12 +77,14 @@ def test_a_long_name_stays_inside_its_tile(program, page):
 
 
 def test_a_refused_holiday_keeps_what_was_typed_and_says_why(program, page, data):
+    page.set_viewport_size({"width": 1280, "height": 700})  # a small laptop window
     fill_in(page, people=[*PEOPLE[:5], "Person A"])
     submit(page)
 
     expect(page.get_by_role("alert")).to_have_text(
         "Zwei Namen sind gleich. Jeder Name darf nur einmal vorkommen."
     )
+    expect(page.get_by_role("alert")).to_be_in_viewport()
     expect(page.get_by_label("Person 6", exact=True)).to_have_value("Person A")
     expect(page.get_by_label("Name des Urlaubs")).to_have_value("Example trip")
     assert not (data / FILE_NAME).exists()
@@ -186,6 +188,11 @@ def test_the_holiday_has_the_chosen_look(program, page):
     page.set_viewport_size({"width": 700, "height": 900})
     boxes = [tile.bounding_box() for tile in tiles(page).all()]
     assert boxes[1]["y"] == boxes[0]["y"] < boxes[2]["y"]  # they wrap
+    assert min(box["width"] for box in boxes) >= 300
+
+    # Two tiles of less than 300px would fit side by side here.
+    page.set_viewport_size({"width": 640, "height": 900})
+    boxes = [tile.bounding_box() for tile in tiles(page).all()]
     assert min(box["width"] for box in boxes) >= 300
 
 

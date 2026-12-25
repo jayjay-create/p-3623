@@ -37,7 +37,7 @@ def _describe(holiday: Holiday) -> HolidayState:
                 "name": name,
                 "cents": 0,
                 "amount": format_amount(0),
-                "text": "ausgeglichen",
+                "text": messages.SETTLED,
             }
             for name in holiday.people
         ],
@@ -67,16 +67,20 @@ def _new_holiday(holiday_id: int, command: object) -> Holiday:
     )
 
 
+def _state(book: storage.Book) -> State:
+    return {"holidays": [_describe(holiday) for holiday in book.holidays]}
+
+
 class Cashbox:
     def __init__(self, data_dir: Path) -> None:
         self._data_dir = data_dir
         # The server answers in several threads.
-        self._lock = threading.RLock()
+        self._lock = threading.Lock()
 
     def show(self) -> State:
         with self._lock:
             book = storage.load(self._data_dir)
-        return {"holidays": [_describe(holiday) for holiday in book.holidays]}
+        return _state(book)
 
     def apply(self, command: object) -> State:
         with self._lock:
@@ -87,4 +91,4 @@ class Cashbox:
                 storage.save(self._data_dir, changed)
             except OSError as error:
                 raise Refused(messages.NOT_SAVED) from error
-            return self.show()
+            return _state(changed)

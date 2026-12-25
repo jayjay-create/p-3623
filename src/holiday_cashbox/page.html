@@ -95,6 +95,8 @@
   function say(message) {
     problem.textContent = message;
     problem.hidden = !message;
+    // The button that caused it may be far below.
+    if (message) problem.scrollIntoView({block: "nearest"});
   }
 
   function draw(state) {

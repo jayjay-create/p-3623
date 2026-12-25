@@ -160,7 +160,10 @@ def disk_calls(monkeypatch):
     replace, fsync, control = os.replace, os.fsync, fcntl.fcntl
 
     def kind(descriptor):
-        return "folder" if stat.S_ISDIR(os.fstat(descriptor).st_mode) else "file"
+        status = os.fstat(descriptor)
+        if stat.S_ISDIR(status.st_mode):
+            return "folder"
+        return f"file of {status.st_size} bytes"  # what the sync gets to see
 
     def record_replace(source, target):
         calls.append("replace")
@@ -190,7 +193,12 @@ def test_the_file_is_fully_synced_where_the_system_can(
 
     Cashbox(tmp_path).apply(start())
 
-    assert disk_calls == ["F_FULLFSYNC file", "replace", "fsync folder"]
+    size = (tmp_path / FILE_NAME).stat().st_size
+    assert disk_calls == [
+        f"F_FULLFSYNC file of {size} bytes",
+        "replace",
+        "fsync folder",
+    ]
 
 
 def test_the_file_is_synced_where_the_system_has_no_full_sync(
@@ -200,7 +208,8 @@ def test_the_file_is_synced_where_the_system_has_no_full_sync(
 
     Cashbox(tmp_path).apply(start())
 
-    assert disk_calls == ["fsync file", "replace", "fsync folder"]
+    size = (tmp_path / FILE_NAME).stat().st_size
+    assert disk_calls == [f"fsync file of {size} bytes", "replace", "fsync folder"]
 
 
 def test_a_folder_that_cannot_be_synced_does_not_refuse_a_saved_file(

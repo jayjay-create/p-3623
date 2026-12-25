@@ -26,7 +26,7 @@ make test-one NAME=<test name>
 
 - code-security: off, there is too little code of its own; ruff covers no security rules here.
 - secrets: scans the git history alone, not files that are not committed.
-- dependencies: asks an online database, so it does not block and does not run in `make check`.
+- dependencies: asks an online database, so it does not block and does not run in `make check`; on GitHub it runs as a job of its own.
 - A real double-click on the start file in Finder.
 
 ## Services that must be running

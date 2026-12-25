@@ -18,18 +18,34 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
       - run: uv run playwright install --with-deps chromium
       - name: Install gitleaks and lsof
         run: |
-          base=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1
-          curl -sSfLO "$base/gitleaks_8.30.1_linux_x64.tar.gz"
-          curl -sSfLO "$base/gitleaks_8.30.1_checksums.txt"
-          sha256sum --check --ignore-missing gitleaks_8.30.1_checksums.txt
+          file=gitleaks_8.30.1_linux_x64.tar.gz
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$file"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $file" | sha256sum --check
           mkdir -p "$HOME/bin"
-          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz -C "$HOME/bin" gitleaks
-          rm gitleaks_8.30.1_linux_x64.tar.gz gitleaks_8.30.1_checksums.txt
+          tar -xzf "$file" -C "$HOME/bin" gitleaks
+          rm "$file"
           echo "$HOME/bin" >> "$GITHUB_PATH"
           command -v lsof || sudo apt-get install -y lsof
       - run: make check
+
+  # Not required for a merge: the result depends on an online database.
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install osv-scanner
+        run: |
+          file=osv-scanner_linux_amd64
+          curl -sSfLO "https://github.com/google/osv-scanner/releases/download/v2.4.0/$file"
+          echo "15314940c10d26af9c6649f150b8a47c1262e8fc7e17b1d1029b0e479e8ed8a0  $file" | sha256sum --check
+          mkdir -p "$HOME/bin"
+          install -m 755 "$file" "$HOME/bin/osv-scanner"
+          rm "$file"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - run: make scan-deps
