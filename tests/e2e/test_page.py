@@ -141,7 +141,9 @@ def test_the_page_loads_nothing_from_outside(launch, page):
     expect(tiles(page)).to_have_count(6)
     page.wait_for_load_state("networkidle")
 
-    assert [url for url in requested if not url.startswith((program.url, "data:"))] == []
+    assert [
+        url for url in requested if not url.startswith((program.url, "data:"))
+    ] == []
 
 
 TILE_COLOURS = [

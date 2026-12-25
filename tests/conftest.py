@@ -60,7 +60,9 @@ def _read_address(process):
     output = b""
     deadline = time.monotonic() + 20
     while not ADDRESS.search(output.decode(errors="replace")):
-        ready, _, _ = select.select([process.stdout], [], [], max(0, deadline - time.monotonic()))
+        ready, _, _ = select.select(
+            [process.stdout], [], [], max(0, deadline - time.monotonic())
+        )
         chunk = os.read(process.stdout.fileno(), 4096) if ready else b""
         if not chunk:
             process.kill()

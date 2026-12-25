@@ -46,7 +46,9 @@ def people_with(position, name):
         pytest.param(start(people=people_with(2, "")), id="empty name"),
         pytest.param(start(people=people_with(2, "   ")), id="blank name"),
         pytest.param(start(people=people_with(5, "Person A")), id="two equal names"),
-        pytest.param(start(people=people_with(5, " person a ")), id="equal but for case"),
+        pytest.param(
+            start(people=people_with(5, " person a ")), id="equal but for case"
+        ),
         pytest.param(start(people=people_with(0, "x" * 41)), id="name too long"),
         pytest.param(start(people=people_with(0, "A\nB")), id="control character"),
         pytest.param(start(people=people_with(0, "A\ud800")), id="lone surrogate"),
@@ -71,7 +73,9 @@ def test_a_refused_start_writes_nothing(tmp_path, command):
 
 
 def test_names_are_kept_without_surrounding_spaces(tmp_path):
-    Cashbox(tmp_path).apply(start(name="  Example trip ", people=people_with(0, " Person A ")))
+    Cashbox(tmp_path).apply(
+        start(name="  Example trip ", people=people_with(0, " Person A "))
+    )
 
     [holiday] = Cashbox(tmp_path).show()["holidays"]
 
@@ -95,7 +99,9 @@ def test_the_data_file_has_format_1(tmp_path):
             {"id": 2, "name": "Second trip", "people": PEOPLE, "entries": []},
         ],
     }
-    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    canonical = json.dumps(
+        data, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
     assert document == {
         "format": "holiday-cashbox",
         "version": 1,
@@ -175,7 +181,9 @@ def disk_calls(monkeypatch):
     return calls
 
 
-def test_the_file_is_fully_synced_where_the_system_can(tmp_path, monkeypatch, disk_calls):
+def test_the_file_is_fully_synced_where_the_system_can(
+    tmp_path, monkeypatch, disk_calls
+):
     # On a system without F_FULLFSYNC a stand-in shows that it would be used.
     if not hasattr(fcntl, "F_FULLFSYNC"):
         monkeypatch.setattr(fcntl, "F_FULLFSYNC", fcntl.F_GETFD, raising=False)
@@ -185,7 +193,9 @@ def test_the_file_is_fully_synced_where_the_system_can(tmp_path, monkeypatch, di
     assert disk_calls == ["F_FULLFSYNC file", "replace", "fsync folder"]
 
 
-def test_the_file_is_synced_where_the_system_has_no_full_sync(tmp_path, monkeypatch, disk_calls):
+def test_the_file_is_synced_where_the_system_has_no_full_sync(
+    tmp_path, monkeypatch, disk_calls
+):
     monkeypatch.delattr(fcntl, "F_FULLFSYNC", raising=False)
 
     Cashbox(tmp_path).apply(start())
@@ -193,7 +203,9 @@ def test_the_file_is_synced_where_the_system_has_no_full_sync(tmp_path, monkeypa
     assert disk_calls == ["fsync file", "replace", "fsync folder"]
 
 
-def test_a_folder_that_cannot_be_synced_does_not_refuse_a_saved_file(tmp_path, monkeypatch):
+def test_a_folder_that_cannot_be_synced_does_not_refuse_a_saved_file(
+    tmp_path, monkeypatch
+):
     fsync = os.fsync
 
     def fail_on_folders(descriptor):
@@ -212,8 +224,12 @@ def test_starts_at_the_same_time_are_all_kept(tmp_path):
     cashbox = Cashbox(tmp_path)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(lambda number: cashbox.apply(start(name=f"Trip {number}")), range(16)))
+        list(
+            pool.map(
+                lambda number: cashbox.apply(start(name=f"Trip {number}")), range(16)
+            )
+        )
 
-    assert sorted(holiday["holiday"] for holiday in Cashbox(tmp_path).show()["holidays"]) == list(
-        range(1, 17)
-    )
+    assert sorted(
+        holiday["holiday"] for holiday in Cashbox(tmp_path).show()["holidays"]
+    ) == list(range(1, 17))

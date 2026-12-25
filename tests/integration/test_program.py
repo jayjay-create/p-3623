@@ -74,7 +74,16 @@ def test_it_listens_on_the_loopback_address_only(launch):
     program = launch()
 
     listening = subprocess.run(
-        ["lsof", "-nP", "-a", "-p", str(program.process.pid), "-iTCP", "-sTCP:LISTEN", "-Fn"],
+        [
+            "lsof",
+            "-nP",
+            "-a",
+            "-p",
+            str(program.process.pid),
+            "-iTCP",
+            "-sTCP:LISTEN",
+            "-Fn",
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -114,7 +123,9 @@ JSON = {"Content-Type": "application/json"}
     [
         pytest.param("wrong/api", JSON, "POST", 0, id="wrong secret"),
         pytest.param("{secret}/", JSON, "POST", 0, id="wrong path"),
-        pytest.param("{secret}/api", {"Content-Type": "text/plain"}, "POST", 0, id="not JSON"),
+        pytest.param(
+            "{secret}/api", {"Content-Type": "text/plain"}, "POST", 0, id="not JSON"
+        ),
         pytest.param("{secret}/api", JSON, "POST", 64 * 1024, id="too large"),
         pytest.param("{secret}/api", JSON, "PUT", 0, id="other method"),
     ],
@@ -135,7 +146,9 @@ def test_other_requests_change_nothing(launch, data, path, headers, method, padd
 @pytest.mark.parametrize(
     "body",
     [
-        pytest.param(json.dumps({**START, "people": PEOPLE[:5]}).encode(), id="refused"),
+        pytest.param(
+            json.dumps({**START, "people": PEOPLE[:5]}).encode(), id="refused"
+        ),
         pytest.param(b"{", id="not JSON"),
         pytest.param(b"\xff", id="not UTF-8"),
         pytest.param(b"[" * 60000, id="too deep"),

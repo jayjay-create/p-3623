@@ -31,7 +31,12 @@ def _describe(holiday: Holiday) -> HolidayState:
         "holiday": holiday.id,
         "name": holiday.name,
         "balances": [
-            {"name": name, "cents": 0, "amount": format_amount(0), "text": "ausgeglichen"}
+            {
+                "name": name,
+                "cents": 0,
+                "amount": format_amount(0),
+                "text": "ausgeglichen",
+            }
             for name in holiday.people
         ],
     }
