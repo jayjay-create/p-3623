@@ -12,3 +12,7 @@ The rules of this project beyond what a tool enforces.
   decides the result.
 - Every check the spec names runs in the GitHub workflow, one that does not block
   as a job of its own.
+- A test of a reset fills the field first and checks it after the reset. A field
+  that was never filled is empty whatever the code does.
+- A layout that can wrap is also tested at a width where it has wrapped, where
+  the spacing of the one-row case is gone.

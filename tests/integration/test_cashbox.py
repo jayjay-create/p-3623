@@ -6,6 +6,7 @@ import json
 import os
 import stat
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
 import pytest
 
@@ -242,3 +243,137 @@ def test_starts_at_the_same_time_are_all_kept(tmp_path):
     assert sorted(
         holiday["holiday"] for holiday in Cashbox(tmp_path).show()["holidays"]
     ) == list(range(1, 17))
+
+
+def expense(**changes):
+    return {
+        "do": "save",
+        "holiday": 1,
+        "entry": None,
+        "kind": "expense",
+        "amount": "100",
+        "purpose": "Groceries",
+        "payer": "Person A",
+        "takers": list(PEOPLE),
+        **changes,
+    }
+
+
+def started(folder):
+    cashbox = Cashbox(folder)
+    cashbox.apply(start())
+    return cashbox
+
+
+def test_an_expense_changes_the_balances(tmp_path):
+    started(tmp_path).apply(expense())
+
+    [holiday] = Cashbox(tmp_path).show()["holidays"]
+
+    assert [b["cents"] for b in holiday["balances"]] == [8334, -1666] + [-1667] * 4
+    assert [(b["amount"], b["text"]) for b in holiday["balances"][:2]] == [
+        ("83,34 €", "bekommt zurück"),
+        ("16,66 €", "muss noch zahlen"),
+    ]
+
+
+def test_who_is_even_is_said_to_be_so(tmp_path):
+    state = started(tmp_path).apply(expense(takers=PEOPLE[:2]))
+
+    assert [b["text"] for b in state["holidays"][0]["balances"]] == [
+        "bekommt zurück",
+        "muss noch zahlen",
+        *["ausgeglichen"] * 4,
+    ]
+
+
+def test_an_expense_is_listed_with_the_day_it_was_recorded(tmp_path):
+    before = date.today().isoformat()
+    started(tmp_path).apply(
+        expense(amount=" 12,5 ", purpose="  Bread ", takers=["Person C", "Person B"])
+    )
+    after = date.today().isoformat()
+
+    [holiday] = Cashbox(tmp_path).show()["holidays"]
+    [entry] = holiday["entries"]
+
+    assert entry.pop("date") in (before, after)
+    assert entry == {
+        "entry": 2,
+        "kind": "expense",
+        "amount": "12,50",
+        "purpose": "Bread",
+        "payer": "Person A",
+        "takers": ["Person B", "Person C"],
+    }
+
+
+def test_an_expense_is_stored_as_typed_facts_in_cents(tmp_path):
+    started(tmp_path).apply(expense(amount="12.50"))
+
+    document = json.loads((tmp_path / FILE_NAME).read_bytes())
+
+    canonical = json.dumps(
+        document["data"], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    checksum = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert document["checksum"] == "sha256:" + checksum
+    [stored] = document["data"]["holidays"][0]["entries"]
+    assert date.fromisoformat(stored.pop("date"))
+    assert stored == {
+        "id": 2,
+        "kind": "expense",
+        "cents": 1250,
+        "purpose": "Groceries",
+        "payer": "Person A",
+        "takers": PEOPLE,
+    }
+    assert document["data"]["next_id"] == 3
+
+
+def test_earlier_entries_are_kept_by_later_commands(tmp_path):
+    cashbox = started(tmp_path)
+    cashbox.apply(expense())
+    cashbox.apply(start(name="Second trip"))
+    cashbox.apply(expense(holiday=3, purpose="Boat"))
+    cashbox.apply(expense(purpose="Bread"))
+
+    first, second = Cashbox(tmp_path).show()["holidays"]
+
+    assert [entry["purpose"] for entry in first["entries"]] == ["Groceries", "Bread"]
+    assert [entry["purpose"] for entry in second["entries"]] == ["Boat"]
+    assert [entry["entry"] for entry in first["entries"]] == [2, 5]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(expense(takers=[]), id="nobody takes part"),
+        pytest.param(expense(amount="0"), id="amount zero"),
+        pytest.param(expense(amount="0.500"), id="three decimals"),
+        pytest.param(expense(amount="-5"), id="negative amount"),
+        pytest.param(expense(amount=12), id="amount not a text"),
+        pytest.param(expense(purpose="  "), id="no purpose"),
+        pytest.param(expense(purpose=None), id="purpose not a text"),
+        pytest.param(expense(payer=""), id="no payer"),
+        pytest.param(expense(takers=["Person A", "Person A"]), id="taker twice"),
+        pytest.param(expense(takers=["Person G"]), id="unknown taker"),
+        pytest.param(expense(takers=[["Person A"]]), id="taker not a name"),
+        pytest.param(expense(takers="Person A"), id="takers not a list"),
+        pytest.param(expense(holiday=9), id="unknown holiday"),
+        pytest.param(expense(holiday=True), id="holiday not a number"),
+        pytest.param(expense(entry=2), id="change of an entry"),
+        pytest.param(expense(kind="repayment"), id="repayment"),
+        pytest.param(expense(extra=1), id="unknown key"),
+    ],
+)
+def test_a_refused_expense_leaves_the_file_as_it_was(tmp_path, command):
+    cashbox = started(tmp_path)
+    before = (tmp_path / FILE_NAME).read_bytes()
+
+    with pytest.raises(Refused) as refusal:
+        cashbox.apply(command)
+
+    assert refusal.value.message
+    assert (tmp_path / FILE_NAME).read_bytes() == before
+    assert [path.name for path in tmp_path.iterdir()] == [FILE_NAME]

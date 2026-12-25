@@ -1,6 +1,7 @@
 """The data file."""
 
 import contextlib
+import dataclasses
 import fcntl
 import hashlib
 import json
@@ -9,7 +10,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from holiday_cashbox.ledger import Holiday
+from holiday_cashbox.ledger import Entry, Holiday
 
 FILE_NAME = "holiday-cashbox.json"
 FORMAT = "holiday-cashbox"
@@ -29,7 +30,15 @@ def load(folder: Path) -> Book:
         return Book()
     data = json.loads(text)["data"]
     holidays = tuple(
-        Holiday(holiday["id"], holiday["name"], tuple(holiday["people"]))
+        Holiday(
+            holiday["id"],
+            holiday["name"],
+            tuple(holiday["people"]),
+            tuple(
+                Entry(**{**entry, "takers": tuple(entry["takers"])})
+                for entry in holiday["entries"]
+            ),
+        )
         for holiday in data["holidays"]
     )
     return Book(data["next_id"], holidays)
@@ -43,7 +52,8 @@ def save(folder: Path, book: Book) -> None:
                 "id": holiday.id,
                 "name": holiday.name,
                 "people": list(holiday.people),
-                "entries": [],
+                # The keys of a stored entry are the fields of `Entry`.
+                "entries": [dataclasses.asdict(entry) for entry in holiday.entries],
             }
             for holiday in book.holidays
         ],
