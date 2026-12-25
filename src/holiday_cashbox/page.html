@@ -14,6 +14,13 @@
     overflow-wrap: anywhere;
   }
   main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
   h1 { font-size: 40px; }
   [hidden] { display: none !important; }
 
@@ -34,6 +41,19 @@
   .tiles li:nth-child(6) { background: #fff0a8; }
   .name { font-size: 22px; }
   .amount { font-size: 52px; font-weight: 800; }
+
+  .rows { margin: 0; padding: 0; list-style: none; }
+  .rows li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    margin-bottom: 10px;
+    padding: 14px 20px;
+    border-radius: 20px;
+    background: #ffffff;
+  }
+  .sum { margin-left: auto; font-weight: 800; }
 
   form { max-width: 480px; padding: 28px; border-radius: 34px; background: #ffffff; }
   label { display: block; margin-bottom: 14px; }
@@ -58,12 +78,37 @@
     cursor: pointer;
   }
   button:disabled { opacity: 0.5; cursor: default; }
+  button.quiet { background: #ffffff; color: inherit; }
+
+  dialog {
+    width: min(480px, calc(100% - 32px));
+    padding: 0;
+    border: 0;
+    border-radius: 34px;
+    color: inherit;
+  }
+  dialog h2 { margin-top: 0; }
+  select {
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    border: 2px solid #bfe8f2;
+    border-radius: 20px;
+    background: #ffffff;
+    color: inherit;
+    font: inherit;
+  }
+  fieldset { margin: 0 0 14px; padding: 0; border: 0; }
+  input[type="checkbox"] { display: inline; width: auto; margin-right: 10px; }
   [role="alert"] { padding: 14px 20px; border-radius: 20px; background: #ffd6e0; }
 </style>
 </head>
 <body>
 <main>
-  <h1 id="title"></h1>
+  <header>
+    <h1 id="title"></h1>
+    <button type="button" id="add-expense" hidden>+ Ausgabe eintragen</button>
+  </header>
   <p id="problem" role="alert" hidden></p>
   <ul id="tiles" class="tiles" hidden></ul>
   <form id="new-holiday" autocomplete="off" hidden>
@@ -76,6 +121,25 @@
     <label>Person 6 <input class="person"></label>
     <button>Urlaub anlegen</button>
   </form>
+  <section id="recent" hidden>
+    <h2>Zuletzt bezahlt</h2>
+    <ul id="expenses" class="rows"></ul>
+  </section>
+  <dialog id="expense" aria-labelledby="expense-title">
+    <form autocomplete="off">
+      <h2 id="expense-title">Ausgabe eintragen</h2>
+      <p role="alert" hidden></p>
+      <label>Betrag <input id="amount" type="text" inputmode="decimal"></label>
+      <label>Wofür <input id="purpose"></label>
+      <label>Bezahlt von <select id="payer"></select></label>
+      <fieldset>
+        <legend>Wer ist dabei?</legend>
+        <div id="takers"></div>
+      </fieldset>
+      <button>Speichern</button>
+      <button type="button" class="quiet">Abbrechen</button>
+    </form>
+  </dialog>
 </main>
 <script>
   const ENDED = "Das Programm ist beendet. Bitte neu doppelklicken.";
@@ -83,6 +147,18 @@
   const problem = document.getElementById("problem");
   const tiles = document.getElementById("tiles");
   const form = document.getElementById("new-holiday");
+  const addExpense = document.getElementById("add-expense");
+  const recent = document.getElementById("recent");
+  const expenses = document.getElementById("expenses");
+  const dialog = document.getElementById("expense");
+  const expenseForm = dialog.querySelector("form");
+  const expenseProblem = dialog.querySelector('[role="alert"]');
+  const save = expenseForm.querySelector("button:not([type])");
+  const amount = document.getElementById("amount");
+  const purpose = document.getElementById("purpose");
+  const payer = document.getElementById("payer");
+  const takers = document.getElementById("takers");
+  let current;  // the holiday on the page
 
   // Text from the user only ever goes in through textContent.
   function element(tag, className, text) {
@@ -92,18 +168,36 @@
     return made;
   }
 
-  function say(message) {
-    problem.textContent = message;
-    problem.hidden = !message;
+  function say(message, where = problem) {
+    where.textContent = message;
+    where.hidden = !message;
     // The button that caused it may be far below.
-    if (message) problem.scrollIntoView({block: "nearest"});
+    if (message) where.scrollIntoView({block: "nearest"});
+  }
+
+  function row(entry) {
+    const all = current.balances.length;
+    const some = entry.takers.length < all;
+    const made = document.createElement("li");
+    made.append(
+      element("span", "date", entry.date.split("-").reverse().join(".")),
+      element("span", "purpose", entry.purpose),
+      element("span", "payer", entry.payer),
+      element("span", "takers", some ? `(für ${entry.takers.length})` : ""),
+      element("span", "sum", `${entry.amount} €`),
+    );
+    return made;
   }
 
   function draw(state) {
-    const current = state.holidays.at(-1);  // the newest one
+    current = state.holidays.at(-1);  // the newest one
     title.textContent = current ? current.name : "Neuer Urlaub";
     form.hidden = Boolean(current);
     tiles.hidden = !current;
+    addExpense.hidden = !current;
+    recent.hidden = !current?.entries.length;
+    // Newest first.
+    expenses.replaceChildren(...(current?.entries ?? []).toReversed().map(row));
     tiles.replaceChildren(...(current?.balances ?? []).map(balance => {
       const tile = document.createElement("li");
       tile.append(
@@ -116,7 +210,8 @@
   }
 
   // Reads the state, or sends a command and reads the state after it.
-  async function ask(command) {
+  // What goes wrong is said in `where`; the answer is whether all went well.
+  async function ask(command, where) {
     let answer, body;
     try {
       answer = await fetch("api", command && {
@@ -126,15 +221,16 @@
       });
       body = await answer.json();
     } catch {
-      say(ENDED);
-      return;
+      say(ENDED, where);
+      return false;
     }
     if (!answer.ok) {
-      say(body.error);
-      return;
+      say(body.error, where);
+      return false;
     }
-    say("");
+    say("", where);
     draw(body);
+    return true;
   }
 
   form.addEventListener("submit", async event => {
@@ -147,6 +243,46 @@
       people: Array.from(form.querySelectorAll(".person"), input => input.value),
     });
     button.disabled = false;
+  });
+
+  addExpense.addEventListener("click", () => {
+    say("", expenseProblem);
+    amount.value = "";
+    purpose.value = "";
+    const people = current.balances.map(balance => balance.name);
+    payer.replaceChildren(
+      new Option("– bitte wählen –", ""),
+      ...people.map(person => new Option(person, person)),
+    );
+    takers.replaceChildren(...people.map(person => {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = person;
+      box.checked = true;
+      const label = document.createElement("label");
+      label.append(box, person);
+      return label;
+    }));
+    dialog.showModal();
+  });
+
+  expenseForm.querySelector(".quiet").addEventListener("click", () => dialog.close());
+
+  expenseForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    save.disabled = true;
+    const saved = await ask({
+      do: "save",
+      holiday: current.holiday,
+      entry: null,
+      kind: "expense",
+      amount: amount.value,
+      purpose: purpose.value,
+      payer: payer.value,
+      takers: Array.from(takers.querySelectorAll(":checked"), box => box.value),
+    }, expenseProblem);
+    save.disabled = false;
+    if (saved) dialog.close();
   });
 
   ask();

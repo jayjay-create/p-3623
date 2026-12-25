@@ -1,5 +1,7 @@
 """The page in a real browser."""
 
+from datetime import date
+
 import pytest
 from playwright.sync_api import expect
 
@@ -202,3 +204,180 @@ def test_the_form_has_the_chosen_look(program, page):
     expect(button).to_have_css("background-color", "rgb(255, 90, 95)")
     expect(button).to_have_css("color", "rgb(255, 255, 255)")
     expect(button).to_have_css("border-radius", "999px")
+
+
+@pytest.fixture
+def holiday(program, page):
+    fill_in(page)
+    submit(page)
+    expect(tiles(page)).to_have_count(6)
+    return program
+
+
+def open_dialog(page):
+    page.get_by_role("button", name="+ Ausgabe eintragen").click()
+    return page.get_by_role("dialog")
+
+
+def type_expense(dialog, amount="100", purpose="Groceries", payer="Person A"):
+    dialog.get_by_label("Betrag").fill(amount)
+    dialog.get_by_label("Wofür").fill(purpose)
+    dialog.get_by_label("Bezahlt von").select_option(payer)
+
+
+def save(dialog):
+    dialog.get_by_role("button", name="Speichern").click()
+
+
+def rows(page):
+    return page.locator("#expenses").get_by_role("listitem")
+
+
+def test_the_dialog_opens_empty_with_no_payer_and_all_six_ticked(holiday, page):
+    dialog = open_dialog(page)
+
+    expect(dialog.get_by_label("Betrag")).to_have_value("")
+    expect(dialog.get_by_label("Wofür")).to_have_value("")
+    expect(dialog.get_by_label("Bezahlt von")).to_have_value("")
+    boxes = dialog.get_by_role("checkbox")
+    expect(boxes).to_have_count(6)
+    for box, person in zip(boxes.all(), PEOPLE, strict=True):
+        expect(box).to_be_checked()
+        expect(box).to_have_accessible_name(person)
+
+    type_expense(dialog)
+    dialog.get_by_role("checkbox", name="Person C").uncheck()
+    dialog.get_by_role("button", name="Abbrechen").click()
+    expect(dialog).to_be_hidden()
+    dialog = open_dialog(page)
+
+    expect(dialog.get_by_label("Betrag")).to_have_value("")
+    expect(dialog.get_by_label("Bezahlt von")).to_have_value("")
+    expect(dialog.get_by_role("checkbox", name="Person C")).to_be_checked()
+    expect(rows(page)).to_have_count(0)
+
+
+def test_saving_an_expense_changes_the_tiles_and_lists_it(holiday, page):
+    expect(page.get_by_role("heading", name="Zuletzt bezahlt")).to_be_hidden()
+    before = date.today()
+    dialog = open_dialog(page)
+    type_expense(dialog)
+    dialog.get_by_role("checkbox", name="Person F").uncheck()
+    save(dialog)
+
+    expect(dialog).to_be_hidden()
+    expect(tiles(page).locator(".amount")).to_have_text(
+        ["80,00 €", *["20,00 €"] * 4, "0,00 €"]
+    )
+    expect(tiles(page).locator(".words")).to_have_text(
+        ["bekommt zurück", *["muss noch zahlen"] * 4, "ausgeglichen"]
+    )
+    expect(page.get_by_role("heading", name="Zuletzt bezahlt")).to_be_visible()
+    expect(rows(page)).to_have_count(1)
+    row = rows(page).first
+    days = [day.strftime("%d.%m.%Y") for day in (before, date.today())]
+    assert row.locator(".date").inner_text() in days
+    expect(row.locator(".purpose")).to_have_text("Groceries")
+    expect(row.locator(".payer")).to_have_text("Person A")
+    expect(row.locator(".takers")).to_have_text("(für 5)")
+    expect(row.locator(".sum")).to_have_text("100,00 €")
+
+
+def test_expenses_are_listed_newest_first(holiday, page):
+    for purpose in ("<b>Bread</b>", "Boat"):
+        dialog = open_dialog(page)
+        type_expense(dialog, "12,5", purpose, "Person B")
+        save(dialog)
+        expect(dialog).to_be_hidden()
+
+    expect(rows(page).locator(".purpose")).to_have_text(["Boat", "<b>Bread</b>"])
+    expect(rows(page).locator(".sum")).to_have_text(["12,50 €"] * 2)
+    # All six take part, so nothing says for how many.
+    expect(rows(page).locator(".takers")).to_have_text(["", ""])
+
+
+@pytest.mark.parametrize(
+    ("amount", "ticked", "message"),
+    [
+        pytest.param("100", 0, "mindestens eine Person", id="nobody takes part"),
+        pytest.param("0.500", 6, "Bitte gib einen Betrag", id="senseless amount"),
+    ],
+)
+def test_a_refused_expense_keeps_what_was_typed_and_says_why(
+    holiday, page, data, amount, ticked, message
+):
+    before = (data / FILE_NAME).read_bytes()
+    page.set_viewport_size({"width": 1280, "height": 450})  # the dialog scrolls
+    dialog = open_dialog(page)
+    type_expense(dialog, amount)
+    for box in dialog.get_by_role("checkbox").all()[ticked:]:
+        box.uncheck()
+    save(dialog)
+
+    expect(dialog.get_by_role("alert")).to_contain_text(message)
+    expect(dialog.get_by_role("alert")).to_be_in_viewport()
+    expect(dialog.get_by_label("Betrag")).to_have_value(amount)
+    expect(dialog.get_by_label("Wofür")).to_have_value("Groceries")
+    expect(dialog.get_by_label("Bezahlt von")).to_have_value("Person A")
+    expect(dialog.get_by_role("checkbox", checked=True)).to_have_count(ticked)
+    assert (data / FILE_NAME).read_bytes() == before
+
+    # A new attempt starts without the old message.
+    dialog.get_by_role("button", name="Abbrechen").click()
+    expect(open_dialog(page).get_by_role("alert")).to_be_hidden()
+
+
+def test_the_save_button_is_off_while_the_expense_is_being_saved(holiday, page):
+    dialog = open_dialog(page)
+    type_expense(dialog)
+    waiting = []
+    page.route("**/api", waiting.append)
+    save(dialog)
+
+    expect(dialog.get_by_role("button", name="Speichern")).to_be_disabled()
+    for _ in range(100):
+        if waiting:
+            break
+        page.wait_for_timeout(50)
+
+    waiting.pop().continue_()
+    expect(rows(page)).to_have_count(1)
+
+
+def test_an_expense_has_the_chosen_look(holiday, page):
+    page.set_viewport_size({"width": 1400, "height": 900})
+    button = page.get_by_role("button", name="+ Ausgabe eintragen")
+    expect(button).to_have_css("background-color", "rgb(255, 90, 95)")
+    expect(button).to_have_css("border-radius", "999px")
+    title = page.get_by_role("heading", level=1).bounding_box()
+    box = button.bounding_box()
+    tile = tiles(page).nth(2).bounding_box()
+    assert title["x"] < box["x"]
+    assert title["y"] < box["y"] + box["height"] and box["y"] < title["y"] + 56
+    assert box["x"] + box["width"] == pytest.approx(tile["x"] + tile["width"], abs=1)
+
+    dialog = open_dialog(page)
+    type_expense(dialog)
+    save(dialog)
+
+    expect(rows(page).first).to_have_css("background-color", "rgb(255, 255, 255)")
+    expect(rows(page).first).to_have_css("border-radius", "20px")
+    expect(rows(page).first).to_have_css("font-size", "19px")
+    row = rows(page).first.bounding_box()
+    amount = rows(page).first.locator(".sum").bounding_box()
+    assert row["x"] + row["width"] - (amount["x"] + amount["width"]) < 30
+
+
+def test_the_dialog_says_that_the_program_has_ended(holiday, page):
+    page.set_viewport_size({"width": 1280, "height": 450})
+    dialog = open_dialog(page)
+    type_expense(dialog)
+    holiday.stop()
+
+    save(dialog)
+
+    expect(dialog.get_by_role("alert")).to_have_text(
+        "Das Programm ist beendet. Bitte neu doppelklicken."
+    )
+    expect(dialog.get_by_role("alert")).to_be_in_viewport()
+    expect(dialog.get_by_label("Betrag")).to_have_value("100")
