@@ -252,6 +252,7 @@ def test_the_dialog_opens_empty_with_no_payer_and_all_six_ticked(holiday, page):
     dialog = open_dialog(page)
 
     expect(dialog.get_by_label("Betrag")).to_have_value("")
+    expect(dialog.get_by_label("Wofür")).to_have_value("")
     expect(dialog.get_by_label("Bezahlt von")).to_have_value("")
     expect(dialog.get_by_role("checkbox", name="Person C")).to_be_checked()
     expect(rows(page)).to_have_count(0)
@@ -321,6 +322,7 @@ def test_a_refused_expense_keeps_what_was_typed_and_says_why(
     expect(dialog.get_by_label("Bezahlt von")).to_have_value("Person A")
     expect(dialog.get_by_role("checkbox", checked=True)).to_have_count(ticked)
     assert (data / FILE_NAME).read_bytes() == before
+    expect(dialog.get_by_role("button", name="Speichern")).to_be_enabled()
 
     # A new attempt starts without the old message.
     dialog.get_by_role("button", name="Abbrechen").click()
@@ -381,3 +383,18 @@ def test_the_dialog_says_that_the_program_has_ended(holiday, page):
     )
     expect(dialog.get_by_role("alert")).to_be_in_viewport()
     expect(dialog.get_by_label("Betrag")).to_have_value("100")
+
+
+def test_the_wrapped_button_keeps_its_distance_from_the_tiles(holiday, page):
+    page.set_viewport_size({"width": 390, "height": 800})  # the button wraps here
+    title = page.get_by_role("heading", level=1).bounding_box()
+    button = page.get_by_role("button", name="+ Ausgabe eintragen").bounding_box()
+    tile = tiles(page).first.bounding_box()
+
+    assert button["y"] >= title["y"] + title["height"]
+    assert tile["y"] - (button["y"] + button["height"]) >= 16
+
+
+def test_there_is_no_expense_button_before_a_holiday(program, page):
+    expect(page.get_by_role("button", name="Urlaub anlegen")).to_be_visible()
+    expect(page.get_by_role("button", name="+ Ausgabe eintragen")).to_be_hidden()

@@ -20,6 +20,7 @@
     justify-content: space-between;
     align-items: center;
     gap: 16px;
+    margin-bottom: 16px;
   }
   h1 { font-size: 40px; }
   [hidden] { display: none !important; }
@@ -57,7 +58,7 @@
 
   form { max-width: 480px; padding: 28px; border-radius: 34px; background: #ffffff; }
   label { display: block; margin-bottom: 14px; }
-  input {
+  input, select {
     box-sizing: border-box;
     display: block;
     width: 100%;
@@ -78,7 +79,7 @@
     cursor: pointer;
   }
   button:disabled { opacity: 0.5; cursor: default; }
-  button.quiet { background: #ffffff; color: inherit; }
+  button.quiet { border: 2px solid #12344d; background: #ffffff; color: inherit; }
 
   dialog {
     width: min(480px, calc(100% - 32px));
@@ -88,16 +89,7 @@
     color: inherit;
   }
   dialog h2 { margin-top: 0; }
-  select {
-    display: block;
-    width: 100%;
-    padding: 10px 16px;
-    border: 2px solid #bfe8f2;
-    border-radius: 20px;
-    background: #ffffff;
-    color: inherit;
-    font: inherit;
-  }
+  select { background: #ffffff; }
   fieldset { margin: 0 0 14px; padding: 0; border: 0; }
   input[type="checkbox"] { display: inline; width: auto; margin-right: 10px; }
   [role="alert"] { padding: 14px 20px; border-radius: 20px; background: #ffd6e0; }
