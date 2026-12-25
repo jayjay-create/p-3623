@@ -57,7 +57,7 @@ def people_with(position, name):
         pytest.param({**start(), "extra": 1}, id="unknown key"),
         pytest.param({"do": "start", "people": PEOPLE}, id="missing key"),
         pytest.param({**start(), "do": "finish"}, id="unknown command"),
-        pytest.param(["start"], id="not an object"),
+        pytest.param(["do", "name", "people"], id="not an object"),
     ],
 )
 def test_a_refused_start_writes_nothing(tmp_path, command):
@@ -191,6 +191,21 @@ def test_the_file_is_synced_where_the_system_has_no_full_sync(tmp_path, monkeypa
     Cashbox(tmp_path).apply(start())
 
     assert disk_calls == ["fsync file", "replace", "fsync folder"]
+
+
+def test_a_folder_that_cannot_be_synced_does_not_refuse_a_saved_file(tmp_path, monkeypatch):
+    fsync = os.fsync
+
+    def fail_on_folders(descriptor):
+        if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+            raise OSError("not supported")
+        fsync(descriptor)
+
+    monkeypatch.setattr(os, "fsync", fail_on_folders)
+
+    state = Cashbox(tmp_path).apply(start())
+
+    assert state["holidays"][0]["name"] == "Example trip"
 
 
 def test_starts_at_the_same_time_are_all_kept(tmp_path):

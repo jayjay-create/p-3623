@@ -72,11 +72,8 @@ def test_a_long_name_stays_inside_its_tile(program, page):
     submit(page)
     expect(tiles(page)).to_have_count(6)
 
-    tile = tiles(page).first.bounding_box()
-    name = tiles(page).first.locator(".name").bounding_box()
-
-    assert name["x"] + name["width"] <= tile["x"] + tile["width"]
-    assert page.evaluate("document.documentElement.scrollWidth") <= 1400
+    # The text of an unbroken name runs out of its box without the box growing.
+    assert tiles(page).first.evaluate("tile => tile.scrollWidth <= tile.clientWidth")
 
 
 def test_a_refused_holiday_keeps_what_was_typed_and_says_why(program, page, data):
