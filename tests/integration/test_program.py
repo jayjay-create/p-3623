@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import time
+import urllib.request
 
 import pytest
 
@@ -22,6 +23,14 @@ def test_the_start_file_prints_an_address_that_serves_the_page(launch, data):
     assert b"<title>Urlaubskasse</title>" in body
     assert "Zum Beenden dieses Fenster schließen." in program.output
     assert data.is_dir()
+
+
+def test_no_answer_is_kept_by_the_browser(launch):
+    program = launch()
+
+    for url in (program.url, program.url + "api"):
+        with urllib.request.urlopen(url, timeout=10) as answer:
+            assert answer.headers["Cache-Control"] == "no-store"
 
 
 def test_what_was_started_is_there_after_the_next_start(launch):
@@ -69,6 +78,7 @@ def test_it_listens_on_the_loopback_address_only(launch):
         capture_output=True,
         text=True,
         check=True,
+        timeout=10,
     ).stdout
 
     assert [line for line in listening.splitlines() if line.startswith("n")] == [

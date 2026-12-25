@@ -55,6 +55,30 @@ def test_the_holiday_is_there_again_after_closing(program, page, launch):
     expect(tiles(page).locator(".name")).to_have_text(PEOPLE)
 
 
+def test_the_newest_holiday_is_the_one_shown(launch, page):
+    program = launch()
+    for name, people in (("Old trip", PEOPLE), ("New trip", PEOPLE[::-1])):
+        program.send({"do": "start", "name": name, "people": people})
+
+    page.goto(program.url)
+
+    expect(page.get_by_role("heading", level=1)).to_have_text("New trip")
+    expect(tiles(page).locator(".name")).to_have_text(PEOPLE[::-1])
+
+
+def test_a_long_name_stays_inside_its_tile(program, page):
+    page.set_viewport_size({"width": 1400, "height": 900})
+    fill_in(page, people=["W" * 40, *PEOPLE[1:]])
+    submit(page)
+    expect(tiles(page)).to_have_count(6)
+
+    tile = tiles(page).first.bounding_box()
+    name = tiles(page).first.locator(".name").bounding_box()
+
+    assert name["x"] + name["width"] <= tile["x"] + tile["width"]
+    assert page.evaluate("document.documentElement.scrollWidth") <= 1400
+
+
 def test_a_refused_holiday_keeps_what_was_typed_and_says_why(program, page, data):
     fill_in(page, people=[*PEOPLE[:5], "Person A"])
     submit(page)
@@ -66,14 +90,24 @@ def test_a_refused_holiday_keeps_what_was_typed_and_says_why(program, page, data
     expect(page.get_by_label("Name des Urlaubs")).to_have_value("Example trip")
     assert not (data / FILE_NAME).exists()
 
+    page.get_by_label("Person 6", exact=True).fill("Person F")
+    submit(page)
+
+    expect(tiles(page)).to_have_count(6)
+    expect(page.get_by_role("alert")).to_be_hidden()
+
 
 def test_the_button_is_off_while_the_holiday_is_being_saved(program, page):
     waiting = []
-    page.route("**/api", waiting.append)
     fill_in(page)
+    page.route("**/api", waiting.append)
     submit(page)
 
     expect(page.get_by_role("button", name="Urlaub anlegen")).to_be_disabled()
+    for _ in range(100):
+        if waiting:
+            break
+        page.wait_for_timeout(50)
 
     waiting.pop().continue_()
     expect(tiles(page)).to_have_count(6)
