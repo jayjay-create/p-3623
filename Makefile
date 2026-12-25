@@ -20,15 +20,53 @@ check:
 	done; \
 	if [ -n "$$red" ]; then echo "check: red:$$red"; exit 1; fi
 
-.PHONY: test-one
+.PHONY: test-one fmt-write fmt-file fmt lint-file lint types test-file test-unit \
+	test-integration test-e2e scan-secrets scan-deps
+
+need-file = @test -n "$(FILE)" || { echo "$@: give the file as FILE=<path>"; exit 1; }
 
 test-one:
-	@echo "test-one: the check class unit is not set up yet"; exit 1
-
-.PHONY: fmt-write
+	@test -n "$(NAME)" || { echo "test-one: give the test as NAME=<name>"; exit 1; }
+	uv run pytest -k "$(NAME)"
 
 fmt-write:
-	@echo "fmt-write: the check class format is not set up yet"; exit 1
+	uv run ruff format
+
+fmt-file:
+	$(need-file)
+	uv run ruff format --check "$(FILE)"
+
+fmt:
+	uv run ruff format --check
+
+lint-file:
+	$(need-file)
+	uv run ruff check "$(FILE)"
+
+lint:
+	uv run ruff check
+
+types:
+	uv run mypy --strict src
+
+test-file:
+	$(need-file)
+	uv run pytest "$(FILE)"
+
+test-unit:
+	uv run pytest tests/unit
+
+test-integration:
+	uv run pytest tests/integration
+
+test-e2e:
+	uv run pytest tests/e2e
+
+scan-secrets:
+	gitleaks git --no-banner --redact .
+
+scan-deps:
+	osv-scanner scan source --lockfile uv.lock
 
 .PHONY: services-up
 

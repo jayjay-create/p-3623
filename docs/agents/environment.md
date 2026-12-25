@@ -15,6 +15,14 @@ Tests: `uv run pytest`. The tests in `tests/e2e` need the Chromium of the locked
 Playwright version (`uv run playwright install chromium`), those in
 `tests/integration` also `lsof`.
 
+Checks: `make check` runs the blocking ones listed in `docs/agents/checks.md`,
+`make scan-deps` the dependency scan.
+
+## Installed outside the project
+
+Nothing was installed by a run. A clone needs `uv`, `gitleaks` and `osv-scanner`
+(on macOS: `brew install uv gitleaks osv-scanner`).
+
 ## After a change
 
 `uv sync` after a new dependency. A change to the server code needs a restart of

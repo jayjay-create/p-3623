@@ -12,4 +12,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the secret scan reads the whole history
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: uv run playwright install --with-deps chromium
+      - name: Install gitleaks and lsof
+        run: |
+          base=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1
+          curl -sSfLO "$base/gitleaks_8.30.1_linux_x64.tar.gz"
+          curl -sSfLO "$base/gitleaks_8.30.1_checksums.txt"
+          sha256sum --check --ignore-missing gitleaks_8.30.1_checksums.txt
+          mkdir -p "$HOME/bin"
+          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz -C "$HOME/bin" gitleaks
+          rm gitleaks_8.30.1_linux_x64.tar.gz gitleaks_8.30.1_checksums.txt
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          command -v lsof || sudo apt-get install -y lsof
       - run: make check
