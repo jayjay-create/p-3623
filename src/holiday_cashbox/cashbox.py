@@ -2,11 +2,13 @@
 
 import threading
 from pathlib import Path
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from holiday_cashbox import messages, storage
 from holiday_cashbox.ledger import Holiday, Refused
 from holiday_cashbox.money import format_amount
+
+__all__ = ["Cashbox", "Refused", "State"]
 
 
 class Balance(TypedDict):
@@ -57,8 +59,11 @@ def _new_holiday(holiday_id: int, command: object) -> Holiday:
     people = command["people"]
     if not isinstance(people, list):
         raise Refused(messages.SIX_PEOPLE)
+    # `Holiday` itself checks that these are texts.
     return Holiday(
-        holiday_id, _stripped(command["name"]), tuple(map(_stripped, people))
+        holiday_id,
+        cast("str", _stripped(command["name"])),
+        cast("tuple[str, ...]", tuple(map(_stripped, people))),
     )
 
 

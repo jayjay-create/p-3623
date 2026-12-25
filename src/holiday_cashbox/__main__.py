@@ -4,11 +4,12 @@ import argparse
 import json
 import secrets
 import webbrowser
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from holiday_cashbox import messages
-from holiday_cashbox.cashbox import Cashbox, Refused
+from holiday_cashbox.cashbox import Cashbox, Refused, State
 
 HOST = "127.0.0.1"
 BODY_LIMIT = 64 * 1024
@@ -59,7 +60,8 @@ class Handler(BaseHTTPRequestHandler):
             length -= len(chunk)
         return None
 
-    def _answer_with_state(self, state) -> None:
+    def _answer_with_state(self, state: Callable[[], State]) -> None:
+        answer: object
         try:
             status, answer = 200, state()
         except Refused as refusal:
