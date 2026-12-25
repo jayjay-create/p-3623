@@ -18,7 +18,7 @@ def submit(page):
 
 
 def tiles(page):
-    return page.get_by_role("listitem")
+    return page.locator("#tiles").get_by_role("listitem")
 
 
 @pytest.fixture
