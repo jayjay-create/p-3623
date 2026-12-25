@@ -89,6 +89,7 @@
     color: inherit;
   }
   dialog h2 { margin-top: 0; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
   select { background: #ffffff; }
   fieldset { margin: 0 0 14px; padding: 0; border: 0; }
   input[type="checkbox"] { display: inline; width: auto; margin-right: 10px; }
@@ -128,8 +129,10 @@
         <legend>Wer ist dabei?</legend>
         <div id="takers"></div>
       </fieldset>
-      <button>Speichern</button>
-      <button type="button" class="quiet">Abbrechen</button>
+      <div class="buttons">
+        <button>Speichern</button>
+        <button type="button" class="quiet">Abbrechen</button>
+      </div>
     </form>
   </dialog>
 </main>

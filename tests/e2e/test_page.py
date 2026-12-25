@@ -398,3 +398,12 @@ def test_the_wrapped_button_keeps_its_distance_from_the_tiles(holiday, page):
 def test_there_is_no_expense_button_before_a_holiday(program, page):
     expect(page.get_by_role("button", name="Urlaub anlegen")).to_be_visible()
     expect(page.get_by_role("button", name="+ Ausgabe eintragen")).to_be_hidden()
+
+
+def test_the_wrapped_dialog_buttons_keep_their_distance(holiday, page):
+    page.set_viewport_size({"width": 390, "height": 800})  # the buttons wrap here
+    dialog = open_dialog(page)
+    first = dialog.get_by_role("button", name="Speichern").bounding_box()
+    second = dialog.get_by_role("button", name="Abbrechen").bounding_box()
+
+    assert second["y"] - (first["y"] + first["height"]) >= 12
