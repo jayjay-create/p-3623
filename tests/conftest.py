@@ -48,19 +48,25 @@ class Program:
 
     def stop(self):
         self.process.terminate()
-        self.process.wait(timeout=10)
+        try:
+            self.process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait(timeout=10)
+            raise
 
 
 def _read_address(process):
     output = b""
     deadline = time.monotonic() + 20
     while not ADDRESS.search(output.decode(errors="replace")):
-        ready, _, _ = select.select([process.stdout], [], [], deadline - time.monotonic())
+        ready, _, _ = select.select([process.stdout], [], [], max(0, deadline - time.monotonic()))
         chunk = os.read(process.stdout.fileno(), 4096) if ready else b""
         if not chunk:
             process.kill()
             raise AssertionError(
-                f"no address printed; output: {output!r}, errors: {process.communicate()[1]!r}"
+                f"no address printed; output: {output!r}, "
+                f"errors: {process.communicate(timeout=10)[1]!r}"
             )
         output += chunk
     return output.decode()
